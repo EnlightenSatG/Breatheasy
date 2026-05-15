@@ -1,0 +1,54 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Children's medical and personal profile for asthma monitoring.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Child's full name" },
+        "age": { "type": "number", "description": "Child's age" },
+        "location": { "type": "string", "description": "User's current location (e.g., Kolhapur)" },
+        "medicalHistory": { "type": "string", "description": "Brief medical background of the child" },
+        "currentCondition": { 
+          "type": "string", 
+          "enum": ["stable", "mild", "moderate", "severe"],
+          "description": "Parent reported current asthma status"
+        },
+        "medicines": { "type": "string", "description": "List of current medications" },
+        "treatmentHistory": { "type": "string", "description": "History of past treatments/hospitalizations" },
+        "familyHistory": { "type": "boolean", "description": "Whether there is a family history of asthma" },
+        "triggers": { 
+          "type": "array", 
+          "items": { "type": "string" },
+          "description": "List of known asthma triggers"
+        },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last time the profile was updated" },
+        "userId": { "type": "string", "description": "Reference to the authentication UID" }
+      },
+      "required": ["name", "age", "userId"]
+    },
+    "RiskAssessmentRecord": {
+      "title": "Risk Assessment Record",
+      "description": "History of asthma risk assessment results.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner UID" },
+        "score": { "type": "number", "description": "Calculated risk score (0-100)" },
+        "riskLevel": { "type": "string", "enum": ["Low", "Moderate", "High", "Critical"] },
+        "aqi": { "type": "number", "description": "AQI at the time of assessment" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "score", "riskLevel", "createdAt"]
+    }
+  },
+  "firestore": {
+    "users/{userId}": {
+      "schema": "UserProfile",
+      "description": "Single profile per user for their child."
+    },
+    "users/{userId}/assessments/{assessmentId}": {
+      "schema": "RiskAssessmentRecord",
+      "description": "History of risk assessments for the user's child."
+    }
+  }
+}

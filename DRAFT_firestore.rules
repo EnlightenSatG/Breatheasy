@@ -1,0 +1,88 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helpers ---
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- User Profiles ---
+    function isValidProfile(data) {
+      // Identity and Integrity
+      let identityCorrect = data.userId == request.auth.uid;
+      
+      // Schema Validation
+      let nameValid = data.name is string && data.name.size() > 0 && data.name.size() < 100;
+      let ageValid = data.age is number && data.age >= 0 && data.age < 120;
+      let locationValid = data.get('location', 'Kolhapur') is string && data.get('location', 'Kolhapur').size() < 100;
+      let medicalValid = data.get('medicalHistory', '') is string && data.get('medicalHistory', '').size() < 2000;
+      let treatmentValid = data.get('treatmentHistory', '') is string && data.get('treatmentHistory', '').size() < 2000;
+      let medicineValid = data.get('medicines', '') is string && data.get('medicines', '').size() < 1000;
+      let conditionValid = data.get('currentCondition', 'stable') in ['stable', 'mild', 'moderate', 'severe'];
+      let triggersValid = data.get('triggers', []) is list && data.get('triggers', []).size() <= 40;
+      let familyValid = data.get('familyHistory', false) is bool;
+      
+      // Server-side fields
+      let metaValid = data.updatedAt == request.time;
+
+      return identityCorrect && nameValid && ageValid && locationValid && 
+             medicalValid && treatmentValid && medicineValid && 
+             conditionValid && triggersValid && familyValid && metaValid;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      
+      allow create: if isOwner(userId) && isValidId(userId) && 
+                      isValidProfile(incoming()) &&
+                      incoming().keys().hasAll(['name', 'age', 'userId', 'updatedAt']);
+      
+      allow update: if isOwner(userId) && isValidId(userId) &&
+                      isValidProfile(incoming()) &&
+                      incoming().userId == existing().userId &&
+                      // Prevent self-assigned elevation (no role fields in profile)
+                      incoming().diff(existing()).affectedKeys().hasOnly(['name', 'age', 'location', 'medicalHistory', 'currentCondition', 'medicines', 'treatmentHistory', 'familyHistory', 'triggers', 'updatedAt']);
+
+      // --- Risk Assessments ---
+      function isValidAssessment(data) {
+        return data.size() == 5 &&
+               data.userId == request.auth.uid &&
+               data.score is number && data.score >= 0 && data.score <= 100 &&
+               data.riskLevel in ['Low', 'Moderate', 'High', 'Critical'] &&
+               data.aqi is number &&
+               data.createdAt == request.time;
+      }
+
+      match /assessments/{assessmentId} {
+        allow list: if isOwner(userId) && isValidId(userId);
+        
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(assessmentId) &&
+                        isValidAssessment(incoming());
+        
+        allow read, update, delete: if false; 
+      }
+    }
+  }
+}
